@@ -18,9 +18,37 @@ enum DataEnv { test, live }
 
 class AppEnv {
   AppEnv._();
-  static const DataEnv current = DataEnv.test;
+
+  /// Which dataset this app instance reads/writes. Resolved per signed-in
+  /// user by [resolveForUser]; `test` is the safe default (today's
+  /// behavior) until config/app.defaultEnv says otherwise.
+  static DataEnv current = DataEnv.test;
   static String get _prefix => current == DataEnv.live ? 'live_' : '';
   static String col(String name) => '$_prefix$name';
+
+  /// Tester-role environment routing (shared design across all 3 apps):
+  /// - `testers/{emailLower}` exists → this account ALWAYS uses TEST data.
+  /// - otherwise → `config/app.defaultEnv` ('live' after launch).
+  /// Both docs are env-shared (never prefixed). Any failure keeps the
+  /// current value, so a network hiccup can't flip environments mid-session.
+  static Future<void> resolveForUser(String? email) async {
+    try {
+      final fs = FirebaseFirestore.instance;
+      final e = (email ?? '').trim().toLowerCase();
+      if (e.isNotEmpty) {
+        final tester = await fs.collection('testers').doc(e).get();
+        if (tester.exists) {
+          current = DataEnv.test;
+          return;
+        }
+      }
+      final cfg = await fs.collection('config').doc('app').get();
+      current =
+          (cfg.data()?['defaultEnv'] == 'live') ? DataEnv.live : DataEnv.test;
+    } catch (_) {
+      // Keep whatever we had — never let a lookup failure change datasets.
+    }
+  }
 }
 
 /// Vendor ID for this restaurant instance.
@@ -310,6 +338,76 @@ class FirestoreOrderService {
 
   Future<void> deleteVoucherDoc(String code) async {
     await _vouchersCol.doc(code.trim().toUpperCase()).delete();
+  }
+
+  // ---- Payouts (Finance → Payout Requests in the admin dashboard) ----
+
+  CollectionReference<Map<String, dynamic>> get _payoutsCol =>
+      FirebaseFirestore.instance.collection(AppEnv.col('payoutRequests'));
+
+  /// Net balance this restaurant can request: delivered gross minus the
+  /// platform commission (restaurants/{id}.commissionRate, default 10%)
+  /// minus payouts already requested (pending or approved).
+  Future<double> fetchAvailablePayout(String restaurantId, String uid) async {
+    final ordersSnap = await FirebaseFirestore.instance
+        .collection(AppEnv.col('orders'))
+        .where('vendorId', isEqualTo: restaurantId)
+        .get();
+    double gross = 0;
+    for (final d in ordersSnap.docs) {
+      final o = d.data();
+      final status = o['status'] as String? ?? '';
+      final done = status == 'delivered' ||
+          (status == 'pickedUp' && o['orderType'] == 'pickup');
+      if (done) gross += (o['total'] as num?)?.toDouble() ?? 0;
+    }
+
+    final restDoc = await FirebaseFirestore.instance
+        .collection(AppEnv.col('restaurants'))
+        .doc(restaurantId)
+        .get();
+    final rate = (restDoc.data()?['commissionRate'] as num?)?.toDouble() ?? 10;
+    final net = gross * (1 - rate / 100);
+
+    final payoutsSnap =
+        await _payoutsCol.where('uid', isEqualTo: uid).get();
+    double committed = 0;
+    for (final d in payoutsSnap.docs) {
+      final p = d.data();
+      final status = p['status'] as String? ?? '';
+      if (status == 'pending' || status == 'approved') {
+        committed += (p['amount'] as num?)?.toDouble() ?? 0;
+      }
+    }
+    return (net - committed).clamp(0, double.infinity).toDouble();
+  }
+
+  Future<bool> hasPendingPayoutRequest(String uid) async {
+    final snap = await _payoutsCol
+        .where('uid', isEqualTo: uid)
+        .where('status', isEqualTo: 'pending')
+        .limit(1)
+        .get();
+    return snap.docs.isNotEmpty;
+  }
+
+  /// Opens a payout request; rules pin uid to the signed-in vendor and
+  /// status to pending. Reviewed from the admin dashboard.
+  Future<void> requestPayout({
+    required String uid,
+    required String restaurantId,
+    required String name,
+    required double amount,
+  }) async {
+    await _payoutsCol.add({
+      'type': 'vendor',
+      'uid': uid,
+      'restaurantId': restaurantId,
+      'name': name,
+      'amount': amount,
+      'status': 'pending',
+      'requestedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   CollectionReference<Map<String, dynamic>> _menuItemsCol(String restaurantId) =>

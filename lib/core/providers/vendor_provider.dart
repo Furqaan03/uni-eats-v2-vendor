@@ -68,6 +68,9 @@ class VendorProvider extends ChangeNotifier {
   String restaurantLocation = kUseFirebase ? '' : kVendorLocation;
   String _activeVendorId = kUseFirebase ? '' : kVendorId;
 
+  /// The restaurant this signed-in vendor operates (doc id in /restaurants).
+  String get restaurantId => _activeVendorId;
+
   // Catalog profile fields the customer app needs to render this restaurant
   // (category, delivery estimate, min order, delivery/pickup support).
   // Pre-filled from kCampusRestaurantDefaults so the settings form — and any

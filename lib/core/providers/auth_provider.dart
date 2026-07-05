@@ -51,6 +51,10 @@ class VendorAuthProvider extends ChangeNotifier {
       FirebaseFirestore.instance.collection(AppEnv.col('vendors'));
 
   Future<VendorSession?> _loadSession(String uid, String fallbackEmail) async {
+    // Tester-role env routing: decide which dataset (test vs live_) this
+    // account uses BEFORE the env-scoped vendors read below. Every sign-in
+    // path (password, Google, auto, magic link) funnels through here.
+    await AppEnv.resolveForUser(fallbackEmail);
     final doc = await _vendorsCol.doc(uid).get();
     final data = doc.data();
     if (data == null) return null;
