@@ -52,11 +52,15 @@ class DefaultFirebaseOptions {
     }
   }
 
+  // Points at the ORIGINAL production Firebase project (unieats-2025) —
+  // pulled read-only via `firebase apps:sdkconfig` for the existing VENDOR
+  // Android app (package com.theunieats.vendor). Prior v2/dev config is
+  // preserved at android/app/google-services.v2-dev.json.bak.
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBguuP4suj3q0BkFh0vaMK9EOzwDXI_34I',
-    appId: '1:894339318990:android:f49d2ca6f7fa72ff4b3c9f',
-    messagingSenderId: '894339318990',
-    projectId: 'uni-eats-v2-aabf5',
-    storageBucket: 'uni-eats-v2-aabf5.firebasestorage.app',
+    apiKey: 'AIzaSyDj-7jSE0Gh4CMR99fNLZVYLgngkFV3dS0',
+    appId: '1:511195749563:android:6bec399ded6a63c3645d9e',
+    messagingSenderId: '511195749563',
+    projectId: 'unieats-2025',
+    storageBucket: 'unieats-2025.firebasestorage.app',
   );
 }

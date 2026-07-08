@@ -23,10 +23,10 @@ class StatusBanner extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeInOut,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: borderColor),
         boxShadow: isOpen
             ? [
@@ -38,109 +38,61 @@ class StatusBanner extends StatelessWidget {
               ]
             : [],
       ),
-      child: Column(
-        children: [
-          // ── Open / Close row ──────────────────────────────────────────────
-          Row(
-            children: [
-              _PulsingDot(active: isOpen),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      vendor.isAdminSuspended
-                          ? 'Suspended by Admin'
-                          : (isOpen ? 'Open for Orders' : 'Restaurant Closed'),
-                      style: GoogleFonts.plusJakartaSans(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      vendor.isAdminSuspended
-                          ? 'Contact support to lift this suspension'
-                          : (isOpen ? 'Accepting new orders' : 'Tap to open and accept orders'),
-                      style: GoogleFonts.plusJakartaSans(
-                        color: Colors.white.withValues(alpha: 0.75),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // ── Open / Close cell ─────────────────────────────────────────────
+            Expanded(
+              child: _StatusCell(
+                dot: _PulsingDot(active: isOpen),
+                title: vendor.isAdminSuspended
+                    ? 'Suspended'
+                    : (isOpen ? 'Open' : 'Closed'),
+                caption: 'Accepting orders',
+                toggle: _IosToggle(
+                  value: isOpen,
+                  onChanged: vendor.isAdminSuspended
+                      ? null
+                      : (_) => _confirmOpen(context, vendor),
                 ),
               ),
-              const SizedBox(width: 12),
-              _IosToggle(
-                value: isOpen,
-                onChanged: vendor.isAdminSuspended ? null : (_) => _confirmOpen(context, vendor),
-              ),
-            ],
-          ),
-
-          // ── Divider ───────────────────────────────────────────────────────
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Divider(
-              color: Colors.white.withValues(alpha: 0.15),
-              height: 1,
             ),
-          ),
 
-          // ── Busy / Not Busy row ───────────────────────────────────────────
-          Row(
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: isBusy
-                      ? AppColors.error
-                      : Colors.white.withValues(alpha: 0.6),
-                  shape: BoxShape.circle,
+            // ── Vertical divider ──────────────────────────────────────────────
+            Container(
+              width: 1,
+              margin: const EdgeInsets.symmetric(horizontal: 12),
+              color: Colors.white.withValues(alpha: 0.15),
+            ),
+
+            // ── Busy / Not Busy cell ──────────────────────────────────────────
+            Expanded(
+              child: _StatusCell(
+                dot: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: isBusy
+                        ? AppColors.error
+                        : Colors.white.withValues(alpha: 0.6),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                title: isBusy ? 'Busy Mode' : 'Not Busy',
+                caption: 'Longer wait times',
+                toggle: Opacity(
+                  opacity: isOpen ? 1.0 : 0.4,
+                  child: _IosToggle(
+                    value: isBusy,
+                    onChanged:
+                        isOpen ? (_) => _confirmBusy(context, vendor) : null,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isBusy ? 'Busy Mode On' : 'Not Busy',
-                      style: GoogleFonts.plusJakartaSans(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      isBusy
-                          ? 'Customers see longer wait times'
-                          : isOpen
-                              ? 'Running at normal pace'
-                              : 'Open the restaurant first',
-                      style: GoogleFonts.plusJakartaSans(
-                        color: Colors.white.withValues(alpha: 0.75),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Opacity(
-                opacity: isOpen ? 1.0 : 0.4,
-                child: _IosToggle(
-                  value: isBusy,
-                  onChanged: isOpen ? (_) => _confirmBusy(context, vendor) : null,
-                ),
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -203,6 +155,62 @@ class StatusBanner extends StatelessWidget {
   }
 }
 
+// ── One status cell: dot + label row, caption, toggle stacked below ──────────
+
+class _StatusCell extends StatelessWidget {
+  const _StatusCell({
+    required this.dot,
+    required this.title,
+    required this.caption,
+    required this.toggle,
+  });
+
+  final Widget dot;
+  final String title;
+  final String caption;
+  final Widget toggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            dot,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          caption,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.plusJakartaSans(
+            color: Colors.white.withValues(alpha: 0.7),
+            fontSize: 11,
+          ),
+        ),
+        const SizedBox(height: 8),
+        toggle,
+      ],
+    );
+  }
+}
+
 // ── Loading skeleton shown until the persisted open/busy status loads ───────
 
 class _StatusBannerSkeleton extends StatelessWidget {
@@ -221,63 +229,48 @@ class _StatusBannerSkeleton extends StatelessWidget {
       );
     }
 
+    Widget cell() => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: const BoxDecoration(
+                        color: Colors.grey, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: bar(height: 12)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              bar(width: 90, height: 9),
+              const SizedBox(height: 8),
+              bar(width: 62, height: 26),
+            ],
+          ),
+        );
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: const Color(0xFF3A3A3A),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
-      child: Column(
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: const BoxDecoration(color: Colors.grey, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    bar(width: 100),
-                    const SizedBox(height: 6),
-                    bar(width: 140, height: 11),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              bar(width: 72, height: 30),
-            ],
+          cell(),
+          Container(
+            width: 1,
+            height: 26,
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            color: Colors.white.withValues(alpha: 0.15),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Divider(color: Colors.white.withValues(alpha: 0.15), height: 1),
-          ),
-          Row(
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: const BoxDecoration(color: Colors.grey, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    bar(width: 90),
-                    const SizedBox(height: 6),
-                    bar(width: 120, height: 11),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              bar(width: 72, height: 30),
-            ],
-          ),
+          cell(),
         ],
       ),
     );
@@ -299,9 +292,9 @@ class _IosToggle extends StatefulWidget {
 class _IosToggleState extends State<_IosToggle>
     with SingleTickerProviderStateMixin {
   // Track width is wider to fit label text
-  static const _trackW = 72.0;
-  static const _trackH = 30.0;
-  static const _thumbD = 24.0;
+  static const _trackW = 62.0;
+  static const _trackH = 26.0;
+  static const _thumbD = 20.0;
   static const _pad = 3.0;
 
   late final AnimationController _controller = AnimationController(
@@ -343,7 +336,7 @@ class _IosToggleState extends State<_IosToggle>
         animation: _controller,
         builder: (_, __) {
           // Thumb travels from left (_pad) to right (_trackW - _pad - _thumbD)
-          final travel = _trackW - _pad * 2 - _thumbD;
+          const travel = _trackW - _pad * 2 - _thumbD;
           final thumbLeft = _pad + _slide.value * travel;
 
           // Label sits on the opposite side of the thumb

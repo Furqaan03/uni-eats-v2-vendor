@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "894339318990",
+    "project_id": "uni-eats-v2-aabf5",
+    "storage_bucket": "uni-eats-v2-aabf5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:894339318990:android:620e0816d505d9034b3c9f",
+        "android_client_info": {
+          "package_name": "com.example.uni_eats_driver"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBguuP4suj3q0BkFh0vaMK9EOzwDXI_34I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:894339318990:android:7605f000d5396e184b3c9f",
+        "android_client_info": {
+          "package_name": "com.theunieats.unieats_v2"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBguuP4suj3q0BkFh0vaMK9EOzwDXI_34I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:894339318990:android:f49d2ca6f7fa72ff4b3c9f",
+        "android_client_info": {
+          "package_name": "com.unieats.unieats_vendor"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBguuP4suj3q0BkFh0vaMK9EOzwDXI_34I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

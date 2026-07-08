@@ -20,8 +20,11 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.unieats.unieats_vendor"
+        // Matches the existing VENDOR Android app already registered in the
+        // ORIGINAL production Firebase project (unieats-2025) — required so
+        // google-services.json resolves without registering a new app there.
+        // Was "com.unieats.unieats_vendor" (v2/dev project) before cutover.
+        applicationId = "com.theunieats.vendor"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

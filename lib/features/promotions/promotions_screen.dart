@@ -194,12 +194,16 @@ class _VoucherCard extends StatelessWidget {
                         Icon(Icons.shopping_bag_outlined,
                             size: 13, color: theme.colorScheme.outline),
                         const SizedBox(width: 4),
-                        Text(
-                          voucher.minOrderAmount > 0
-                              ? 'Min order ${formatCurrency(voucher.minOrderAmount)}'
-                              : 'No minimum order',
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: theme.colorScheme.outline),
+                        Flexible(
+                          child: Text(
+                            voucher.minOrderAmount > 0
+                                ? 'Min order ${formatCurrency(voucher.minOrderAmount)}'
+                                : 'No minimum order',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: theme.colorScheme.outline),
+                          ),
                         ),
                       ],
                     ),

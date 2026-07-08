@@ -8,6 +8,7 @@ import '../navigation/main_nav_shell.dart';
 import '../onboarding/cold_apply_screen.dart';
 import '../../core/utils/page_transitions.dart';
 import 'google_vendor_setup_screen.dart';
+import 'phone_login_screen.dart';
 
 class VendorLoginScreen extends StatefulWidget {
   const VendorLoginScreen({super.key});
@@ -60,6 +61,56 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
         );
 
     Navigator.of(context).pushReplacement(fadeSlidePage(const MainNavShell()));
+  }
+
+  Future<void> _forgotPassword() async {
+    final controller = TextEditingController(text: _emailCtrl.text.trim());
+    final email = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset password'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+                'Enter your account email and we\'ll send you a reset link.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                hintText: 'you@restaurant.qa',
+                border: OutlineInputBorder(),
+              ),
+              onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Send link'),
+          ),
+        ],
+      ),
+    );
+    if (email == null || email.isEmpty || !mounted) return;
+
+    final auth = context.read<VendorAuthProvider>();
+    final error = await auth.sendPasswordReset(email);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(error ?? 'Reset link sent to $email — check your inbox.'),
+        behavior: SnackBarBehavior.floating,
+      ));
   }
 
   Future<void> _signInWithGoogle() async {
@@ -165,8 +216,26 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
                 ),
               ),
 
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _loading ? null : _forgotPassword,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text('Forgot password?',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w600,
+                          )),
+                ),
+              ),
+
               if (_error != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 4),
                 Text(_error!,
                     style: Theme.of(context)
                         .textTheme
@@ -174,7 +243,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
                         ?.copyWith(color: AppColors.error)),
               ],
 
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
 
               // Sign In button
               SizedBox(
@@ -244,6 +313,37 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
                                     ?.copyWith(color: textPrimary)),
                           ],
                         ),
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // Continue with phone
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: OutlinedButton(
+                  onPressed: (_loading || _googleLoading)
+                      ? null
+                      : () => Navigator.of(context)
+                          .push(fadeSlidePage(const VendorPhoneLoginScreen())),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: border),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.phone_outlined, color: textPrimary, size: 20),
+                      const SizedBox(width: 8),
+                      Text('Continue with phone',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(color: textPrimary)),
+                    ],
+                  ),
                 ),
               ),
 

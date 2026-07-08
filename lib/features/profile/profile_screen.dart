@@ -758,9 +758,14 @@ class _ProfileHeader extends StatelessWidget {
               Icon(Icons.location_on_outlined,
                   size: 13, color: Colors.white.withValues(alpha: 0.8)),
               const SizedBox(width: 3),
-              Text(vendor.restaurantLocation,
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85), fontSize: 13)),
+              Flexible(
+                child: Text(vendor.restaurantLocation,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85), fontSize: 13)),
+              ),
             ],
           ),
           const SizedBox(height: 14),

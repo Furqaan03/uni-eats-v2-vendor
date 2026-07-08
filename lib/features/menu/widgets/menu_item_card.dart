@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/providers/vendor_provider.dart';
@@ -6,6 +5,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/utils/page_transitions.dart';
 import '../../../data/models/menu_item.dart';
 import '../menu_item_detail_screen.dart';
+import 'menu_item_image.dart';
 
 class MenuItemCard extends StatelessWidget {
   const MenuItemCard({super.key, required this.item, required this.vendor});
@@ -118,13 +118,7 @@ class MenuItemCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    item.imagePath != null
-                        ? Image.file(File(item.imagePath!), fit: BoxFit.cover)
-                        : Container(
-                            color: AppColors.primary.withValues(alpha: 0.1),
-                            child: Icon(Icons.fastfood_rounded,
-                                color: AppColors.primary.withValues(alpha: 0.6), size: 28),
-                          ),
+                    MenuItemImage(imagePath: item.imagePath),
                     if (hidden)
                       Container(
                         color: Colors.black.withValues(alpha: 0.45),

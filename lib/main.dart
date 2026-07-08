@@ -7,6 +7,7 @@ import 'core/providers/vendor_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/utils/page_transitions.dart';
+import 'data/emulator_config.dart';
 import 'features/orders/order_detail_screen.dart';
 import 'features/splash/splash_screen.dart';
 import 'firebase_options.dart';
@@ -22,6 +23,7 @@ Future<void> main() async {
   // Start Firebase init but don't block runApp — splash screen waits for it.
   final firebaseFuture = kUseFirebase
       ? Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)
+          .then((_) => EmulatorConfig.connectIfEnabled())
           // Set up FCM receipt + local-notification display once Firebase is
           // ready. Token is saved when the active restaurant is set.
           .then((_) => NotificationService.instance.init())

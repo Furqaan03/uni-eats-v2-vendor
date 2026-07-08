@@ -1,0 +1,4 @@
+enum CommissionType {
+  percentage,
+  flat,
+}

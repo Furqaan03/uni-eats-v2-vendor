@@ -7,7 +7,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:http/http.dart' as http;
 
-import '../../services/firestore_order_service.dart' show AppEnv, DataEnv;
 import '../models/registration.dart';
 
 // Cloudinary unsigned upload target for vendor documents. The project runs on
@@ -41,14 +40,15 @@ class OnboardingRepository {
   OnboardingRepository._();
   static final OnboardingRepository instance = OnboardingRepository._();
 
-  static String get envName => AppEnv.current == DataEnv.live ? 'live' : 'test';
+  // Env prefixing is gone — the app speaks the single production backend.
+  static String get envName => 'prod';
 
   final FirebaseFunctions _functions = FirebaseFunctions.instance;
   FirebaseAuth get _auth => FirebaseAuth.instance;
   FirebaseFirestore get _db => FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _registrations =>
-      _db.collection(AppEnv.col('registrations'));
+      _db.collection('registrations');
 
   // --- Claims --------------------------------------------------------------
 
@@ -58,8 +58,16 @@ class OnboardingRepository {
   Future<VendorAccess> readAccess({bool refresh = false}) async {
     final user = _auth.currentUser;
     if (user == null) return VendorAccess.none;
-    final res = await user.getIdTokenResult(refresh);
-    return _accessFromClaim(res.claims?['vendorStatus']);
+    try {
+      final res = await user.getIdTokenResult(refresh);
+      return _accessFromClaim(res.claims?['vendorStatus']);
+    } on FirebaseAuthException {
+      if (!refresh) rethrow;
+      // Forced refresh needs the network; fall back to the cached token so a
+      // flaky connection at launch can't strand the splash screen.
+      final res = await user.getIdTokenResult(false);
+      return _accessFromClaim(res.claims?['vendorStatus']);
+    }
   }
 
   // --- Auto-login handoff (Screen 5.1) -------------------------------------
