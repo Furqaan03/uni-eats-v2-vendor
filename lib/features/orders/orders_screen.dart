@@ -660,11 +660,15 @@ class _HistoryCard extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   '${order.customerName} · ${order.typeLabel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.plusJakartaSans(fontSize: 12, color: Colors.grey),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '${order.itemCount} item${order.itemCount != 1 ? 's' : ''} · QAR ${order.total.toStringAsFixed(2)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.plusJakartaSans(fontSize: 12, color: Colors.grey),
                 ),
               ],

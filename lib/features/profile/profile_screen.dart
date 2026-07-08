@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/vendor_provider.dart';
 import '../../core/theme/theme_provider.dart';
+import '../../services/firestore_order_service.dart';
 import '../../widgets/app_logo.dart';
 import '../auth/login_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
@@ -72,6 +73,98 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   // ── Dialogs ──────────────────────────────────────────────────────────────
+
+  /// Payout request: available = delivered gross × (1 − commission rate)
+  /// − already-requested. Creates a payoutRequests doc the admin reviews
+  /// under Finance → Payout Requests.
+  Future<void> _requestPayout() async {
+    final vendor = context.read<VendorProvider>();
+    final uid = fb.FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    final service = FirestoreOrderService.instance;
+
+    double available = 0;
+    bool hasPending = false;
+    String? loadError;
+    try {
+      available = await service.fetchAvailablePayout(vendor.restaurantId, uid);
+      hasPending = await service.hasPendingPayoutRequest(uid);
+    } catch (_) {
+      loadError = 'Could not load your balance — check your connection.';
+    }
+    if (!mounted) return;
+
+    final ctrl = TextEditingController(text: available.toStringAsFixed(2));
+    String? fieldError;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Request Payout', style: GoogleFonts.fredoka(fontSize: 20)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                loadError ??
+                    (hasPending
+                        ? 'A payout request is already awaiting review.'
+                        : 'Available (net of commission): QAR ${available.toStringAsFixed(2)}'),
+                style: GoogleFonts.plusJakartaSans(fontSize: 14),
+              ),
+              if (loadError == null && !hasPending && available > 0) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: ctrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Amount (QAR)',
+                    errorText: fieldError,
+                  ),
+                  style: GoogleFonts.plusJakartaSans(fontSize: 15),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close')),
+            if (loadError == null && !hasPending && available > 0)
+              FilledButton(
+                onPressed: () async {
+                  final amount = double.tryParse(ctrl.text.trim()) ?? 0;
+                  if (amount <= 0 || amount > available + 0.01) {
+                    setDialogState(() => fieldError =
+                        'Enter up to QAR ${available.toStringAsFixed(2)}.');
+                    return;
+                  }
+                  try {
+                    await service.requestPayout(
+                      uid: uid,
+                      restaurantId: vendor.restaurantId,
+                      name: vendor.restaurantName,
+                      amount: amount,
+                    );
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text(
+                              'Payout requested — you\'ll hear back after review.')));
+                    }
+                  } catch (_) {
+                    setDialogState(
+                        () => fieldError = 'Request failed — try again.');
+                  }
+                },
+                child: const Text('Request'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   void _editText({
     required String title,
@@ -478,6 +571,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onSave: (v) => vendor.updateMinOrder(v.toDouble()),
                   ),
                 ),
+                _SettingTile(
+                  icon: Icons.account_balance_wallet_outlined,
+                  label: 'Request Payout',
+                  subtitle: 'Withdraw your net earnings (after commission)',
+                  onTap: _requestPayout,
+                ),
                 _ToggleTile(
                   icon: Icons.delivery_dining_outlined,
                   label: 'Offers Delivery',
@@ -659,9 +758,14 @@ class _ProfileHeader extends StatelessWidget {
               Icon(Icons.location_on_outlined,
                   size: 13, color: Colors.white.withValues(alpha: 0.8)),
               const SizedBox(width: 3),
-              Text(vendor.restaurantLocation,
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85), fontSize: 13)),
+              Flexible(
+                child: Text(vendor.restaurantLocation,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85), fontSize: 13)),
+              ),
             ],
           ),
           const SizedBox(height: 14),

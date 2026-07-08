@@ -78,10 +78,14 @@ class OrderCard extends StatelessWidget {
                             const Icon(Icons.person_outline_rounded,
                                 size: 13, color: Colors.grey),
                             const SizedBox(width: 4),
-                            Text(
-                              order.customerName,
-                              style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12, color: Colors.grey),
+                            Flexible(
+                              child: Text(
+                                order.customerName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12, color: Colors.grey),
+                              ),
                             ),
                             const SizedBox(width: 10),
                             const Icon(Icons.receipt_long_outlined,

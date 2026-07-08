@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,6 +6,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/providers/vendor_provider.dart';
 import '../../data/models/menu_item.dart';
+import 'widgets/menu_item_image.dart';
 
 class MenuItemDetailScreen extends StatefulWidget {
   const MenuItemDetailScreen({super.key, required this.itemId});
@@ -746,7 +746,7 @@ class _PhotoBox extends StatelessWidget {
               ? Stack(
                   fit: StackFit.expand,
                   children: [
-                    Image.file(File(imagePath!), fit: BoxFit.cover),
+                    MenuItemImage(imagePath: imagePath, fit: BoxFit.cover),
                     if (editing)
                       Positioned(
                         bottom: 8, right: 8,

@@ -84,6 +84,115 @@ class OrderTypeStats {
   int get totalOrders => pickupOrders + deliveryOrders;
 }
 
+/// Gross revenue vs. the platform commission taken out of it, and what the
+/// vendor actually takes home. Commission is the vendor's real live rate
+/// (`Constant.adminCommission`), applied per order the same way order
+/// settlement computes it — percentage-of-subtotal or a flat fee.
+class NetRevenueStats {
+  const NetRevenueStats({
+    required this.grossRevenue,
+    required this.commissionAmount,
+    required this.commissionLabel,
+  });
+
+  final double grossRevenue;
+  final double commissionAmount;
+  // e.g. "10% commission" or "QAR 2.00 fixed per order" — how the rate is
+  // actually structured, for display next to the number.
+  final String commissionLabel;
+
+  double get netRevenue => grossRevenue - commissionAmount;
+}
+
+/// When orders come in and how fast the kitchen responds — the "how do I run
+/// my kitchen" view. Peak hour/day are 24h int and Mon–Sun int so the UI
+/// picks its own labels/locale formatting.
+class OperationsStats {
+  const OperationsStats({
+    required this.ordersByHour,
+    required this.ordersByWeekday,
+    required this.peakHour,
+    required this.peakWeekday,
+    required this.avgAcceptMinutes,
+    required this.acceptedCount,
+    required this.rejectedCount,
+  });
+
+  // Index 0-23, order count placed in that hour (window-local, device tz).
+  final List<int> ordersByHour;
+  // Index 0-6 (Mon=0 .. Sun=6), order count placed on that weekday.
+  final List<int> ordersByWeekday;
+  final int? peakHour;
+  final int? peakWeekday;
+  // Null when no order in the window has both placedAt and acceptedAt.
+  final double? avgAcceptMinutes;
+  final int acceptedCount;
+  final int rejectedCount;
+
+  int get decidedCount => acceptedCount + rejectedCount;
+  double get acceptRate => decidedCount == 0 ? 0 : acceptedCount / decidedCount * 100;
+}
+
+/// A menu item that got zero orders in the window, or the slowest-moving
+/// items among those that did sell — matched to the live menu by name (order
+/// line items don't carry a stable item id), so a since-renamed item can
+/// appear as "never ordered" even if an old version of it sold before.
+class MenuGap {
+  const MenuGap({required this.name, required this.category});
+  final String name;
+  final String category;
+}
+
+/// One vendor-created voucher code's real performance: how many orders in
+/// the window used it, how much revenue those orders brought in, and how
+/// much discount it gave away. Codes with zero redemptions in the window
+/// still appear (ordersUsed: 0) so a dead code is visible, not just absent.
+class VoucherPerformanceStat {
+  const VoucherPerformanceStat({
+    required this.code,
+    required this.displayValue,
+    required this.isActive,
+    required this.ordersUsed,
+    required this.revenueGenerated,
+    required this.discountGiven,
+  });
+
+  final String code;
+  final String displayValue;
+  final bool isActive;
+  final int ordersUsed;
+  final double revenueGenerated;
+  final double discountGiven;
+}
+
+class TopCustomerStat {
+  const TopCustomerStat({required this.name, required this.orders, required this.spent});
+  final String name;
+  final int orders;
+  final double spent;
+}
+
+/// Who's ordering — new vs. returning is decided against the vendor's FULL
+/// order history (not just this window): a customer counts as "returning"
+/// only if they have a delivered order that predates the window start.
+class CustomerStats {
+  const CustomerStats({
+    required this.uniqueCustomers,
+    required this.newCustomers,
+    required this.returningCustomers,
+    required this.avgItemsPerOrder,
+    required this.topCustomers,
+  });
+
+  final int uniqueCustomers;
+  final int newCustomers;
+  final int returningCustomers;
+  final double avgItemsPerOrder;
+  final List<TopCustomerStat> topCustomers;
+
+  double get repeatRate => uniqueCustomers == 0 ? 0 : returningCustomers / uniqueCustomers * 100;
+}
+
 class AnalyticsSummary {
   const AnalyticsSummary({
     required this.period,
@@ -91,6 +200,7 @@ class AnalyticsSummary {
     required this.totalOrders,
     required this.avgOrderValue,
     required this.avgRating,
+    required this.ratingCount,
     required this.topItem,
     required this.weeklyRevenue,
     required this.revenueChange,
@@ -101,6 +211,11 @@ class AnalyticsSummary {
     required this.cancelledOrders,
     required this.cancellationRate,
     required this.outcomeStats,
+    required this.netRevenueStats,
+    required this.operationsStats,
+    required this.menuGaps,
+    required this.voucherStats,
+    required this.customerStats,
   });
 
   final AnalyticsPeriod period;
@@ -108,6 +223,7 @@ class AnalyticsSummary {
   final int totalOrders;
   final double avgOrderValue;
   final double avgRating;
+  final int ratingCount;
   final String topItem;
   final List<DailyRevenue> weeklyRevenue;
   final double revenueChange;
@@ -118,4 +234,9 @@ class AnalyticsSummary {
   final int cancelledOrders;
   final double cancellationRate;
   final OutcomeStats outcomeStats;
+  final NetRevenueStats netRevenueStats;
+  final OperationsStats operationsStats;
+  final List<MenuGap> menuGaps;
+  final List<VoucherPerformanceStat> voucherStats;
+  final CustomerStats customerStats;
 }

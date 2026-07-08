@@ -81,8 +81,16 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     }
 
     // Signed in — route on the onboarding claim (source of truth). Refresh so a
-    // just-approved account unlocks with no re-login.
-    final access = await OnboardingRepository.instance.readAccess(refresh: true);
+    // just-approved account unlocks with no re-login. Any failure (offline,
+    // token refresh error) must still route somewhere — a stuck splash is
+    // worse than a login prompt.
+    VendorAccess access;
+    try {
+      access = await OnboardingRepository.instance.readAccess(refresh: true);
+    } catch (e) {
+      debugPrint('[splash] readAccess failed, treating as legacy/none: $e');
+      access = VendorAccess.none;
+    }
     if (!mounted) return;
 
     switch (access) {

@@ -48,6 +48,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final summary = AnalyticsRepository().getSummary(
       vendor.orders,
       period: _period,
+      avgRating: vendor.avgRating,
+      ratingCount: vendor.ratingCount,
+      vouchers: vendor.vouchers,
+      menuItems: vendor.menuItems,
       customStart: range?.start,
       customEnd: range?.end,
     );
@@ -119,36 +123,90 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             const SizedBox(height: 24),
             StaggeredFadeIn(
               index: 7,
-              child: Text('What People Bought', style: theme.textTheme.titleMedium),
+              child: Text('Net Revenue', style: theme.textTheme.titleMedium),
             ),
             const SizedBox(height: 12),
             StaggeredFadeIn(
               index: 8,
-              child: _TopItemsCard(items: summary.topItems),
+              child: _NetRevenueCard(stats: summary.netRevenueStats),
             ),
             const SizedBox(height: 24),
             StaggeredFadeIn(
               index: 9,
-              child: Text('Discounts', style: theme.textTheme.titleMedium),
+              child: Text('Operations', style: theme.textTheme.titleMedium),
             ),
             const SizedBox(height: 12),
             StaggeredFadeIn(
               index: 10,
-              child: _DiscountCard(stats: summary.discountStats),
+              child: _OperationsCard(stats: summary.operationsStats),
             ),
             const SizedBox(height: 24),
             StaggeredFadeIn(
               index: 11,
-              child: Text('Pickup vs Delivery', style: theme.textTheme.titleMedium),
+              child: Text('What People Bought', style: theme.textTheme.titleMedium),
             ),
             const SizedBox(height: 12),
             StaggeredFadeIn(
               index: 12,
+              child: _TopItemsCard(items: summary.topItems),
+            ),
+            if (summary.menuGaps.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              StaggeredFadeIn(
+                index: 13,
+                child: Text('Needs Attention', style: theme.textTheme.titleMedium),
+              ),
+              const SizedBox(height: 12),
+              StaggeredFadeIn(
+                index: 14,
+                child: _MenuGapsCard(gaps: summary.menuGaps),
+              ),
+            ],
+            const SizedBox(height: 24),
+            StaggeredFadeIn(
+              index: 15,
+              child: Text('Discounts', style: theme.textTheme.titleMedium),
+            ),
+            const SizedBox(height: 12),
+            StaggeredFadeIn(
+              index: 16,
+              child: _DiscountCard(stats: summary.discountStats),
+            ),
+            if (summary.voucherStats.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              StaggeredFadeIn(
+                index: 17,
+                child: Text('Voucher Performance', style: theme.textTheme.titleMedium),
+              ),
+              const SizedBox(height: 12),
+              StaggeredFadeIn(
+                index: 18,
+                child: _VoucherPerformanceCard(stats: summary.voucherStats),
+              ),
+            ],
+            const SizedBox(height: 24),
+            StaggeredFadeIn(
+              index: 19,
+              child: Text('Pickup vs Delivery', style: theme.textTheme.titleMedium),
+            ),
+            const SizedBox(height: 12),
+            StaggeredFadeIn(
+              index: 20,
               child: _OrderTypeCard(stats: summary.orderTypeStats),
+            ),
+            const SizedBox(height: 24),
+            StaggeredFadeIn(
+              index: 21,
+              child: Text('Customers', style: theme.textTheme.titleMedium),
+            ),
+            const SizedBox(height: 12),
+            StaggeredFadeIn(
+              index: 22,
+              child: _CustomerInsightsCard(stats: summary.customerStats),
             ),
             const SizedBox(height: 16),
             StaggeredFadeIn(
-              index: 13,
+              index: 23,
               child: _CancellationRow(summary: summary),
             ),
           ],
@@ -643,8 +701,12 @@ class _SummaryGrid extends StatelessWidget {
         ),
         _StatCard(
           icon: Icons.star_rounded,
-          label: 'Rating',
-          value: '${summary.avgRating} / 5.0',
+          label: summary.ratingCount == 0
+              ? 'No ratings yet'
+              : 'Rating (${summary.ratingCount})',
+          value: summary.ratingCount == 0
+              ? '—'
+              : '${summary.avgRating.toStringAsFixed(1)} / 5.0',
           color: AppColors.star,
         ),
       ],
@@ -1133,6 +1195,517 @@ class _CancellationRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ── Net revenue: gross → commission → take-home ─────────────────────────────
+
+class _NetRevenueCard extends StatelessWidget {
+  const _NetRevenueCard({required this.stats});
+  final NetRevenueStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _MoneyLine(
+                  label: 'Gross revenue',
+                  value: formatCurrency(stats.grossRevenue),
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              Icon(Icons.remove_rounded, size: 16, color: theme.colorScheme.outline),
+              Expanded(
+                child: _MoneyLine(
+                  label: 'Commission',
+                  value: formatCurrency(stats.commissionAmount),
+                  color: AppColors.error,
+                  alignEnd: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('You take home', style: theme.textTheme.bodyMedium),
+              Text(
+                formatCurrency(stats.netRevenue),
+                style: theme.textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800, color: AppColors.primary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(stats.commissionLabel,
+              style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.outline)),
+        ],
+      ),
+    );
+  }
+}
+
+class _MoneyLine extends StatelessWidget {
+  const _MoneyLine({
+    required this.label,
+    required this.value,
+    required this.color,
+    this.alignEnd = false,
+  });
+  final String label;
+  final String value;
+  final Color color;
+  final bool alignEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
+        const SizedBox(height: 2),
+        Text(value,
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: color)),
+      ],
+    );
+  }
+}
+
+// ── Operations: peak hours/day, accept speed, accept rate ───────────────────
+
+class _OperationsCard extends StatelessWidget {
+  const _OperationsCard({required this.stats});
+  final OperationsStats stats;
+
+  static const _weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  String _hourLabel(int hour) {
+    final period = hour < 12 ? 'AM' : 'PM';
+    final h = hour % 12 == 0 ? 12 : hour % 12;
+    return '$h $period';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final hasOrders = stats.ordersByHour.any((c) => c > 0);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+      ),
+      child: !hasOrders
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: Text('No orders in this period yet.',
+                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: _OpsStatTile(
+                        icon: Icons.schedule_rounded,
+                        label: 'Busiest time',
+                        value: stats.peakHour == null ? '—' : _hourLabel(stats.peakHour!),
+                      ),
+                    ),
+                    Expanded(
+                      child: _OpsStatTile(
+                        icon: Icons.calendar_today_rounded,
+                        label: 'Busiest day',
+                        value: stats.peakWeekday == null
+                            ? '—'
+                            : _weekdayLabels[stats.peakWeekday!],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _OpsStatTile(
+                        icon: Icons.bolt_rounded,
+                        label: 'Avg. time to accept',
+                        value: stats.avgAcceptMinutes == null
+                            ? '—'
+                            : '${stats.avgAcceptMinutes!.toStringAsFixed(1)} min',
+                      ),
+                    ),
+                    Expanded(
+                      child: _OpsStatTile(
+                        icon: Icons.check_circle_outline_rounded,
+                        label: 'Accept rate',
+                        value: stats.decidedCount == 0
+                            ? '—'
+                            : '${stats.acceptRate.toStringAsFixed(0)}%',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text('Orders by day of week', style: theme.textTheme.labelSmall),
+                const SizedBox(height: 8),
+                _MiniBarRow(
+                  values: stats.ordersByWeekday,
+                  labels: _weekdayLabels,
+                  highlightIndex: stats.peakWeekday,
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _OpsStatTile extends StatelessWidget {
+  const _OpsStatTile({required this.icon, required this.label, required this.value});
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 14, color: AppColors.primary),
+            const SizedBox(width: 4),
+            Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(value, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+      ],
+    );
+  }
+}
+
+class _MiniBarRow extends StatelessWidget {
+  const _MiniBarRow({required this.values, required this.labels, this.highlightIndex});
+  final List<int> values;
+  final List<String> labels;
+  final int? highlightIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final maxV = values.fold(0, (a, b) => a > b ? a : b);
+    return SizedBox(
+      height: 64,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: List.generate(values.length, (i) {
+          final isHigh = highlightIndex == i;
+          final ratio = maxV == 0 ? 0.0 : values[i] / maxV;
+          return Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: FractionallySizedBox(
+                        heightFactor: ratio.clamp(0.04, 1.0),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: isHigh ? AppColors.primary : AppColors.primary.withValues(alpha: 0.35),
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(labels[i],
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(fontWeight: isHigh ? FontWeight.w800 : null)),
+                ],
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}
+
+// ── Menu gaps: items with zero orders this period ───────────────────────────
+
+class _MenuGapsCard extends StatelessWidget {
+  const _MenuGapsCard({required this.gaps});
+  final List<MenuGap> gaps;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final shown = gaps.take(6).toList();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.error.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.visibility_off_outlined, size: 16, color: AppColors.error),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${gaps.length} item${gaps.length == 1 ? '' : 's'} on your menu got no orders this period.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final g in shown) _Pill(label: g.name),
+              if (gaps.length > shown.length) _Pill(label: '+${gaps.length - shown.length} more'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+// ── Voucher performance ──────────────────────────────────────────────────────
+
+class _VoucherPerformanceCard extends StatelessWidget {
+  const _VoucherPerformanceCard({required this.stats});
+  final List<VoucherPerformanceStat> stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < stats.length; i++) ...[
+            if (i > 0) ...[
+              const SizedBox(height: 10),
+              Divider(height: 1, color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+              const SizedBox(height: 10),
+            ],
+            _VoucherRow(stat: stats[i]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _VoucherRow extends StatelessWidget {
+  const _VoucherRow({required this.stat});
+  final VoucherPerformanceStat stat;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dead = stat.ordersUsed == 0;
+
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(stat.code,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 6),
+                  if (!stat.isActive)
+                    const _Pill(label: 'Paused')
+                  else if (dead)
+                    const _Pill(label: 'Unused'),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(stat.displayValue,
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text('${stat.ordersUsed} order${stat.ordersUsed == 1 ? '' : 's'}',
+                style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+            Text(formatCurrency(stat.revenueGenerated),
+                style: theme.textTheme.bodySmall?.copyWith(color: AppColors.primary)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ── Customer insights ────────────────────────────────────────────────────────
+
+class _CustomerInsightsCard extends StatelessWidget {
+  const _CustomerInsightsCard({required this.stats});
+  final CustomerStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+      ),
+      child: stats.uniqueCustomers == 0
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: Text('No customers in this period yet.',
+                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: _OpsStatTile(
+                        icon: Icons.group_outlined,
+                        label: 'Unique customers',
+                        value: '${stats.uniqueCustomers}',
+                      ),
+                    ),
+                    Expanded(
+                      child: _OpsStatTile(
+                        icon: Icons.repeat_rounded,
+                        label: 'Repeat rate',
+                        value: '${stats.repeatRate.toStringAsFixed(0)}%',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _OpsStatTile(
+                        icon: Icons.person_add_alt_outlined,
+                        label: 'New',
+                        value: '${stats.newCustomers}',
+                      ),
+                    ),
+                    Expanded(
+                      child: _OpsStatTile(
+                        icon: Icons.shopping_basket_outlined,
+                        label: 'Avg items/order',
+                        value: stats.avgItemsPerOrder.toStringAsFixed(1),
+                      ),
+                    ),
+                  ],
+                ),
+                if (stats.topCustomers.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text('Top customers', style: theme.textTheme.labelSmall),
+                  const SizedBox(height: 8),
+                  for (var i = 0; i < stats.topCustomers.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(stats.topCustomers[i].name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium),
+                        ),
+                        Text('${stats.topCustomers[i].orders}× · ',
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: theme.colorScheme.outline)),
+                        Text(formatCurrency(stats.topCustomers[i].spent),
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ],
+                ],
+              ],
+            ),
     );
   }
 }

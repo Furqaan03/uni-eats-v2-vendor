@@ -544,6 +544,8 @@ class _StepRestaurant extends StatelessWidget {
                       children: [
                         Text(
                           r.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                 color: textPrimary,
                                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -551,6 +553,8 @@ class _StepRestaurant extends StatelessWidget {
                         ),
                         Text(
                           r.location,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 color: textSecondary,
                               ),

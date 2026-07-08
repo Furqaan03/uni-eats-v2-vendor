@@ -3,10 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_colors.dart';
+import '../../data/models/order.dart';
 import '../../core/providers/vendor_provider.dart';
-import '../../core/utils/formatters.dart';
 import '../../widgets/notification_sheet.dart';
-import '../../widgets/staggered_fade_in.dart';
 import 'widgets/kpi_card.dart';
 import 'widgets/order_tile.dart';
 import 'widgets/status_banner.dart';
@@ -20,26 +19,12 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final _scrollController = ScrollController();
-  final _newOrdersKey = GlobalKey();
-  final _awaitingDriverKey = GlobalKey();
-  final _preparingKey = GlobalKey();
-  final _readyKey = GlobalKey();
+  int _tab = 0;
 
   @override
   void dispose() {
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _scrollTo(GlobalKey key) {
-    final ctx = key.currentContext;
-    if (ctx == null) return;
-    Scrollable.ensureVisible(
-      ctx,
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOut,
-      alignment: 0.0,
-    );
   }
 
   @override
@@ -49,6 +34,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Consumer<VendorProvider>(
       builder: (context, vendor, _) {
+        final newCount = vendor.newOrders.length + vendor.awaitingDriverOrders.length;
+        final preparingCount = vendor.preparingOrders.length;
+        final readyCount =
+            vendor.readyOrders.length + vendor.outForDeliveryOrders.length;
+
         return Scaffold(
           body: RefreshIndicator(
             color: AppColors.primary,
@@ -59,193 +49,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 _buildAppBar(context, theme, isDark, vendor),
                 SliverPadding(
                   padding: AppSpacing.screenInsets.copyWith(top: 16, bottom: 8),
-                  sliver: SliverToBoxAdapter(
-                    child: StaggeredFadeIn(
-                      index: 0,
-                      child: StatusBanner(vendor: vendor),
-                    ),
-                  ),
+                  sliver: SliverToBoxAdapter(child: StatusBanner(vendor: vendor)),
                 ),
                 SliverPadding(
                   padding: AppSpacing.screenInsets.copyWith(top: 12, bottom: 8),
                   sliver: SliverToBoxAdapter(
-                    child: StaggeredFadeIn(
-                      index: 1,
-                      child: _KpiRow(
-                        vendor: vendor,
-                        onTapNew: vendor.newOrders.isNotEmpty
-                            ? () => _scrollTo(_newOrdersKey)
-                            : null,
-                        onTapPreparing: vendor.preparingOrders.isNotEmpty
-                            ? () => _scrollTo(_preparingKey)
-                            : null,
-                        onTapReady: (vendor.readyOrders.isNotEmpty || vendor.outForDeliveryOrders.isNotEmpty)
-                            ? () => _scrollTo(_readyKey)
-                            : null,
-                      ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: KpiCard(
+                            icon: Icons.fiber_new_rounded,
+                            label: 'New Orders',
+                            value: '$newCount',
+                            color: AppColors.statusNew,
+                            selected: _tab == 0,
+                            onTap: () => setState(() => _tab = 0),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: KpiCard(
+                            icon: Icons.outdoor_grill_rounded,
+                            label: 'Preparing',
+                            value: '$preparingCount',
+                            color: AppColors.statusPreparing,
+                            selected: _tab == 1,
+                            onTap: () => setState(() => _tab = 1),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: KpiCard(
+                            icon: Icons.check_circle_rounded,
+                            label: 'Ready',
+                            value: '$readyCount',
+                            color: AppColors.statusReady,
+                            selected: _tab == 2,
+                            onTap: () => setState(() => _tab = 2),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-
-                // ── New Orders section ──────────────────────────────────────
-                if (vendor.newOrders.isNotEmpty)
-                  SliverPadding(
-                    padding: AppSpacing.screenInsets.copyWith(top: 16),
-                    sliver: SliverToBoxAdapter(
-                      child: StaggeredFadeIn(
-                        index: 2,
-                        child: _SectionHeader(
-                          key: _newOrdersKey,
-                          title: 'New Orders',
-                          count: vendor.newOrders.length,
-                          accentColor: AppColors.statusNew,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (vendor.newOrders.isNotEmpty)
-                  SliverPadding(
-                    padding: AppSpacing.screenInsets.copyWith(top: 8, bottom: 4),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (ctx, i) => StaggeredFadeIn(
-                          index: i + 3,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: OrderTile(order: vendor.newOrders[i], vendor: vendor),
-                          ),
-                        ),
-                        childCount: vendor.newOrders.length,
-                      ),
-                    ),
-                  ),
-
-                // ── Awaiting Driver section ─────────────────────────────────
-                if (vendor.awaitingDriverOrders.isNotEmpty)
-                  SliverPadding(
-                    padding: AppSpacing.screenInsets.copyWith(top: 16),
-                    sliver: SliverToBoxAdapter(
-                      child: _SectionHeader(
-                        key: _awaitingDriverKey,
-                        title: 'Awaiting Driver',
-                        count: vendor.awaitingDriverOrders.length,
-                        accentColor: AppColors.statusNew,
-                      ),
-                    ),
-                  ),
-                if (vendor.awaitingDriverOrders.isNotEmpty)
-                  SliverPadding(
-                    padding: AppSpacing.screenInsets.copyWith(top: 8, bottom: 4),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (ctx, i) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: OrderTile(order: vendor.awaitingDriverOrders[i], vendor: vendor),
-                        ),
-                        childCount: vendor.awaitingDriverOrders.length,
-                      ),
-                    ),
-                  ),
-
-                // ── Preparing section ───────────────────────────────────────
-                if (vendor.preparingOrders.isNotEmpty)
-                  SliverPadding(
-                    padding: AppSpacing.screenInsets.copyWith(top: 16),
-                    sliver: SliverToBoxAdapter(
-                      child: _SectionHeader(
-                        key: _preparingKey,
-                        title: 'Preparing',
-                        count: vendor.preparingOrders.length,
-                        accentColor: AppColors.statusPreparing,
-                      ),
-                    ),
-                  ),
-                if (vendor.preparingOrders.isNotEmpty)
-                  SliverPadding(
-                    padding: AppSpacing.screenInsets.copyWith(top: 8, bottom: 4),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (ctx, i) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: OrderTile(order: vendor.preparingOrders[i], vendor: vendor),
-                        ),
-                        childCount: vendor.preparingOrders.length,
-                      ),
-                    ),
-                  ),
-
-                // ── Ready for Pickup section ────────────────────────────────
-                if (vendor.readyOrders.isNotEmpty)
-                  SliverPadding(
-                    padding: AppSpacing.screenInsets.copyWith(top: 16),
-                    sliver: SliverToBoxAdapter(
-                      child: _SectionHeader(
-                        key: _readyKey,
-                        title: 'Ready for Pickup',
-                        count: vendor.readyOrders.length,
-                        accentColor: AppColors.statusReady,
-                      ),
-                    ),
-                  ),
-                if (vendor.readyOrders.isNotEmpty)
-                  SliverPadding(
-                    padding: AppSpacing.screenInsets.copyWith(top: 8, bottom: 4),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (ctx, i) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: OrderTile(order: vendor.readyOrders[i], vendor: vendor),
-                        ),
-                        childCount: vendor.readyOrders.length,
-                      ),
-                    ),
-                  ),
-
-                // ── Out for Delivery section ────────────────────────────────
-                if (vendor.outForDeliveryOrders.isNotEmpty)
-                  SliverPadding(
-                    padding: AppSpacing.screenInsets.copyWith(top: 16),
-                    sliver: SliverToBoxAdapter(
-                      child: _SectionHeader(
-                        title: 'Out for Delivery',
-                        count: vendor.outForDeliveryOrders.length,
-                        accentColor: AppColors.statusReady,
-                      ),
-                    ),
-                  ),
-                if (vendor.outForDeliveryOrders.isNotEmpty)
-                  SliverPadding(
-                    padding: AppSpacing.screenInsets.copyWith(top: 8, bottom: 24),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (ctx, i) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: OrderTile(order: vendor.outForDeliveryOrders[i], vendor: vendor),
-                        ),
-                        childCount: vendor.outForDeliveryOrders.length,
-                      ),
-                    ),
-                  ),
-
-                if (vendor.activeOrders.isEmpty)
-                  SliverPadding(
-                    padding: const EdgeInsets.symmetric(vertical: 48),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        children: [
-                          Icon(Icons.check_circle_outline_rounded,
-                              size: 56, color: AppColors.primary.withValues(alpha: 0.5)),
-                          const SizedBox(height: 12),
-                          Text('All caught up!', style: theme.textTheme.titleMedium),
-                          const SizedBox(height: 4),
-                          Text('No active orders right now.',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.outline)),
-                        ],
-                      ),
-                    ),
-                  ),
-                const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                ..._buildTabSlivers(_tab, vendor, theme),
               ],
             ),
           ),
@@ -253,6 +100,105 @@ class _DashboardScreenState extends State<DashboardScreen> {
       },
     );
   }
+
+  // ── Selected-tab content ────────────────────────────────────────────────────
+
+  List<Widget> _buildTabSlivers(int tab, VendorProvider vendor, ThemeData theme) {
+    final slivers = <Widget>[];
+    bool empty;
+
+    switch (tab) {
+      case 0:
+        if (vendor.newOrders.isNotEmpty) {
+          slivers.addAll(_orderSection('New Orders', vendor.newOrders,
+              AppColors.statusNew, vendor));
+        }
+        if (vendor.awaitingDriverOrders.isNotEmpty) {
+          slivers.addAll(_orderSection('Awaiting Driver',
+              vendor.awaitingDriverOrders, AppColors.statusNew, vendor));
+        }
+        empty = vendor.newOrders.isEmpty && vendor.awaitingDriverOrders.isEmpty;
+        break;
+      case 1:
+        if (vendor.preparingOrders.isNotEmpty) {
+          slivers.addAll(_orderSection('Preparing', vendor.preparingOrders,
+              AppColors.statusPreparing, vendor));
+        }
+        empty = vendor.preparingOrders.isEmpty;
+        break;
+      default:
+        if (vendor.readyOrders.isNotEmpty) {
+          slivers.addAll(_orderSection('Ready for Pickup', vendor.readyOrders,
+              AppColors.statusReady, vendor));
+        }
+        if (vendor.outForDeliveryOrders.isNotEmpty) {
+          slivers.addAll(_orderSection('Out for Delivery',
+              vendor.outForDeliveryOrders, AppColors.statusReady, vendor));
+        }
+        empty = vendor.readyOrders.isEmpty && vendor.outForDeliveryOrders.isEmpty;
+    }
+
+    if (empty) slivers.add(_emptySliver(theme, tab));
+    slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 16)));
+    return slivers;
+  }
+
+  List<Widget> _orderSection(
+    String title,
+    List<VendorOrder> orders,
+    Color accent,
+    VendorProvider vendor,
+  ) {
+    return [
+      SliverPadding(
+        padding: AppSpacing.screenInsets.copyWith(top: 16),
+        sliver: SliverToBoxAdapter(
+          child: _SectionHeader(
+              title: title, count: orders.length, accentColor: accent),
+        ),
+      ),
+      SliverPadding(
+        padding: AppSpacing.screenInsets.copyWith(top: 8, bottom: 4),
+        sliver: SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (ctx, i) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: OrderTile(order: orders[i], vendor: vendor),
+            ),
+            childCount: orders.length,
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _emptySliver(ThemeData theme, int tab) {
+    const messages = [
+      ('No new orders', 'Incoming orders will appear here.'),
+      ('Nothing being prepared', 'Accepted orders you start will show here.'),
+      ('Nothing ready yet', 'Orders ready for pickup will show here.'),
+    ];
+    final (heading, sub) = messages[tab];
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(vertical: 48),
+      sliver: SliverToBoxAdapter(
+        child: Column(
+          children: [
+            Icon(Icons.check_circle_outline_rounded,
+                size: 56, color: AppColors.primary.withValues(alpha: 0.5)),
+            const SizedBox(height: 12),
+            Text(heading, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(sub,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: theme.colorScheme.outline)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Compact app bar ─────────────────────────────────────────────────────────
 
   SliverAppBar _buildAppBar(
     BuildContext context,
@@ -262,18 +208,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
   ) {
     return SliverAppBar(
       pinned: true,
-      expandedHeight: 130,
       backgroundColor: isDark ? AppColors.darkBackground : AppColors.primaryDark,
       foregroundColor: Colors.white,
       automaticallyImplyLeading: false,
       titleSpacing: AppSpacing.screenPadding,
+      flexibleSpace: Container(
+        decoration: BoxDecoration(
+          gradient:
+              isDark ? AppColors.darkHeroGradient : AppColors.lightHeroGradient,
+        ),
+      ),
       title: Row(
         children: [
-          const Icon(Icons.restaurant_menu_rounded, color: Colors.white, size: 22),
+          const Icon(Icons.restaurant_menu_rounded, color: Colors.white, size: 20),
           const SizedBox(width: 8),
           Text(
             'Uni Eats',
-            style: GoogleFonts.fredoka(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 20),
+            style: GoogleFonts.fredoka(
+                color: Colors.white, fontWeight: FontWeight.w700, fontSize: 18),
           ),
           Container(
             margin: const EdgeInsets.only(left: 6),
@@ -300,122 +252,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: _NotificationBell(count: vendor.unreadCount),
         ),
       ],
-      flexibleSpace: FlexibleSpaceBar(
-        background: Container(
-          decoration: BoxDecoration(
-            gradient: isDark ? AppColors.darkHeroGradient : AppColors.lightHeroGradient,
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.screenPadding,
-                kToolbarHeight + 4,
-                AppSpacing.screenPadding,
-                12,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text(
-                    vendor.restaurantName,
-                    style: GoogleFonts.fredoka(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Icon(Icons.location_on_outlined,
-                          size: 13, color: Colors.white.withValues(alpha: 0.8)),
-                      const SizedBox(width: 3),
-                      Text(
-                        vendor.restaurantLocation,
-                        style: GoogleFonts.plusJakartaSans(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        formatDate(DateTime.now()),
-                        style: GoogleFonts.plusJakartaSans(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
 
-// ── KPI row: new / preparing / ready (tappable → scroll to section) ──────────
-
-class _KpiRow extends StatelessWidget {
-  const _KpiRow({
-    required this.vendor,
-    this.onTapNew,
-    this.onTapPreparing,
-    this.onTapReady,
-  });
-
-  final VendorProvider vendor;
-  final VoidCallback? onTapNew;
-  final VoidCallback? onTapPreparing;
-  final VoidCallback? onTapReady;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: KpiCard(
-            icon: Icons.fiber_new_rounded,
-            label: 'New Orders',
-            value: '${vendor.newOrders.length}',
-            color: AppColors.statusNew,
-            onTap: onTapNew,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: KpiCard(
-            icon: Icons.outdoor_grill_rounded,
-            label: 'Preparing',
-            value: '${vendor.preparingOrders.length}',
-            color: AppColors.statusPreparing,
-            onTap: onTapPreparing,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: KpiCard(
-            icon: Icons.check_circle_rounded,
-            label: 'Ready',
-            value: '${vendor.readyOrders.length + vendor.outForDeliveryOrders.length}',
-            color: AppColors.statusReady,
-            onTap: onTapReady,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ── Section header with GlobalKey support ────────────────────────────────────
+// ── Section header ────────────────────────────────────────────────────────────
 
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
-    super.key,
     required this.title,
     required this.count,
     required this.accentColor,
@@ -430,7 +274,11 @@ class _SectionHeader extends StatelessWidget {
     final theme = Theme.of(context);
     return Row(
       children: [
-        Container(width: 4, height: 18, decoration: BoxDecoration(color: accentColor, borderRadius: BorderRadius.circular(2))),
+        Container(
+            width: 4,
+            height: 18,
+            decoration: BoxDecoration(
+                color: accentColor, borderRadius: BorderRadius.circular(2))),
         const SizedBox(width: 8),
         Text(title, style: theme.textTheme.titleMedium),
         const SizedBox(width: 8),
@@ -442,7 +290,8 @@ class _SectionHeader extends StatelessWidget {
           ),
           child: Text(
             '$count',
-            style: theme.textTheme.labelSmall?.copyWith(color: accentColor, fontWeight: FontWeight.w700),
+            style: theme.textTheme.labelSmall
+                ?.copyWith(color: accentColor, fontWeight: FontWeight.w700),
           ),
         ),
       ],

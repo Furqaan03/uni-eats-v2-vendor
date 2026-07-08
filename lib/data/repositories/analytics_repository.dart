@@ -1,5 +1,8 @@
+import '../app_config.dart';
 import '../models/analytics_data.dart';
+import '../models/menu_item.dart';
 import '../models/order.dart';
+import '../models/voucher.dart';
 
 class AnalyticsRepository {
   /// Computes real analytics from the vendor's actual order history, scoped
@@ -7,13 +10,19 @@ class AnalyticsRepository {
   /// that explicit "By Date" range instead (period is then only used for
   /// the chart series granularity and comparison-window math doesn't apply,
   /// since an arbitrary historical range has no natural "previous window").
-  /// [avgRating] is passed in separately since there's no customer rating
-  /// submission system yet — it's the one field this repo can't derive from
-  /// order data alone.
+  /// [avgRating]/[ratingCount] come from the vendor's own restaurant doc —
+  /// there's no per-order rating trail this repo can safely query itself
+  /// (see analytics-plan notes on the `ratings` collection's rule shape).
+  /// [vouchers] and [menuItems] are the vendor's live catalog — needed to
+  /// join order-level voucher codes and menu items against something, since
+  /// orders alone don't carry a code's type/value or a full item list.
   AnalyticsSummary getSummary(
     List<VendorOrder> orders, {
     AnalyticsPeriod period = AnalyticsPeriod.weekly,
     double avgRating = 0,
+    int ratingCount = 0,
+    List<Voucher> vouchers = const [],
+    List<MenuItem> menuItems = const [],
     DateTime? customStart,
     DateTime? customEnd,
   }) {
@@ -99,12 +108,19 @@ class AnalyticsRepository {
       rejectedByVendor: windowCancelled.where((o) => o.wasRejectedByVendor).length,
     );
 
+    final netRevenueStats = _buildNetRevenueStats(windowOrders, totalRevenue);
+    final operationsStats = _buildOperationsStats(windowAllOrders, windowCancelled);
+    final menuGaps = _buildMenuGaps(windowOrders, menuItems);
+    final voucherStats = _buildVoucherStats(windowOrders, vouchers);
+    final customerStats = _buildCustomerStats(windowOrders, delivered, windowStart);
+
     return AnalyticsSummary(
       period: period,
       totalRevenue: totalRevenue,
       totalOrders: totalOrders,
       avgOrderValue: avgOrderValue,
       avgRating: avgRating,
+      ratingCount: ratingCount,
       topItem: topItem,
       revenueChange: revenueChange,
       ordersChange: ordersChange,
@@ -117,6 +133,213 @@ class AnalyticsRepository {
       cancelledOrders: windowCancelled.length,
       cancellationRate: cancellationRate,
       outcomeStats: outcomeStats,
+      netRevenueStats: netRevenueStats,
+      operationsStats: operationsStats,
+      menuGaps: menuGaps,
+      voucherStats: voucherStats,
+      customerStats: customerStats,
+    );
+  }
+
+  // ── Net revenue (gross → commission → take-home) ───────────────────────────
+
+  /// Applies the vendor's real live commission rate to each delivered order
+  /// in the window, the same way order settlement does (commission base is
+  /// subtotal minus any vendor-funded discount). Client-side estimate —
+  /// matches the rate at CALCULATION time, not necessarily the rate that was
+  /// active when each individual historical order actually settled if the
+  /// platform has changed it since.
+  NetRevenueStats _buildNetRevenueStats(List<VendorOrder> windowOrders, double grossRevenue) {
+    final commission = Constant.adminCommission;
+    final totalCommission = windowOrders.fold<double>(0.0, (sum, o) {
+      final base = (o.subtotal - o.discount).clamp(0, double.infinity);
+      return sum + Constant.calculateAdminCommission(
+        amount: base.toStringAsFixed(2),
+        adminCommission: commission,
+      );
+    });
+
+    String label;
+    if (commission == null || commission.active != true) {
+      label = 'No commission configured';
+    } else if (commission.isFix == true) {
+      label = 'QAR ${commission.value ?? '0'} fixed per order';
+    } else {
+      label = '${commission.value ?? '0'}% commission';
+    }
+
+    return NetRevenueStats(
+      grossRevenue: grossRevenue,
+      commissionAmount: totalCommission,
+      commissionLabel: label,
+    );
+  }
+
+  // ── Operations: peak hours/day + accept speed + accept/reject rate ────────
+
+  OperationsStats _buildOperationsStats(
+    List<VendorOrder> windowAllOrders,
+    List<VendorOrder> windowCancelled,
+  ) {
+    final byHour = List<int>.filled(24, 0);
+    final byWeekday = List<int>.filled(7, 0); // 0=Mon .. 6=Sun
+    for (final o in windowAllOrders) {
+      byHour[o.placedAt.hour]++;
+      byWeekday[o.placedAt.weekday - 1]++;
+    }
+    int? argMax(List<int> xs) {
+      var best = -1, bestI = -1;
+      for (var i = 0; i < xs.length; i++) {
+        if (xs[i] > best) { best = xs[i]; bestI = i; }
+      }
+      return best <= 0 ? null : bestI;
+    }
+
+    final acceptDurations = <double>[];
+    for (final o in windowAllOrders) {
+      final acceptedAt = o.acceptedAt;
+      if (acceptedAt == null) continue;
+      final minutes = acceptedAt.difference(o.placedAt).inSeconds / 60.0;
+      if (minutes >= 0) acceptDurations.add(minutes);
+    }
+    final avgAccept = acceptDurations.isEmpty
+        ? null
+        : acceptDurations.reduce((a, b) => a + b) / acceptDurations.length;
+
+    // "Accepted" = ever moved past new/placed (has an acceptedAt OR is past
+    // acceptance in the outcome pie i.e. completed). "Rejected" = cancelled
+    // by the vendor before ever accepting.
+    final acceptedCount = windowAllOrders.where((o) =>
+        o.acceptedAt != null || o.status == OrderStatus.delivered).length;
+    final rejectedCount = windowCancelled.where((o) => o.wasRejectedByVendor).length;
+
+    return OperationsStats(
+      ordersByHour: byHour,
+      ordersByWeekday: byWeekday,
+      peakHour: argMax(byHour),
+      peakWeekday: argMax(byWeekday),
+      avgAcceptMinutes: avgAccept,
+      acceptedCount: acceptedCount,
+      rejectedCount: rejectedCount,
+    );
+  }
+
+  // ── Menu gaps: items with zero orders in the window ────────────────────────
+
+  /// Matched by name against order line items — orders don't carry a stable
+  /// item id, so a since-renamed item can misleadingly show as "never
+  /// ordered" even if an earlier version of it sold. Only currently-available
+  /// items are considered (a vendor-hidden item isn't a "gap" to fix).
+  List<MenuGap> _buildMenuGaps(List<VendorOrder> windowOrders, List<MenuItem> menuItems) {
+    final orderedNames = <String>{};
+    for (final o in windowOrders) {
+      for (final item in o.items) {
+        orderedNames.add(item.name.trim().toLowerCase());
+      }
+    }
+    return menuItems
+        .where((m) => m.isAvailable && !orderedNames.contains(m.name.trim().toLowerCase()))
+        .map((m) => MenuGap(name: m.name, category: m.category))
+        .toList();
+  }
+
+  // ── Voucher performance ─────────────────────────────────────────────────────
+
+  List<VoucherPerformanceStat> _buildVoucherStats(
+    List<VendorOrder> windowOrders,
+    List<Voucher> vouchers,
+  ) {
+    if (vouchers.isEmpty) return const [];
+    final byCode = <String, List<VendorOrder>>{};
+    for (final o in windowOrders) {
+      final code = o.voucherCode;
+      if (code == null || code.isEmpty) continue;
+      byCode.putIfAbsent(code.toUpperCase(), () => []).add(o);
+    }
+    return vouchers.map((v) {
+      final code = v.code.toUpperCase();
+      final used = byCode[code] ?? const <VendorOrder>[];
+      return VoucherPerformanceStat(
+        code: v.code,
+        displayValue: v.displayValue,
+        isActive: v.isActive,
+        ordersUsed: used.length,
+        revenueGenerated: used.fold(0.0, (sum, o) => sum + o.total),
+        discountGiven: used.fold(0.0, (sum, o) => sum + o.discount),
+      );
+    }).toList()
+      ..sort((a, b) => b.ordersUsed.compareTo(a.ordersUsed));
+  }
+
+  // ── Customer insights ───────────────────────────────────────────────────────
+
+  /// New vs. returning is decided against [allDelivered] (the vendor's FULL
+  /// order history, not just the window) — a customer only counts as
+  /// "returning" if they have a delivered order strictly before [windowStart].
+  CustomerStats _buildCustomerStats(
+    List<VendorOrder> windowOrders,
+    List<VendorOrder> allDelivered,
+    DateTime windowStart,
+  ) {
+    if (windowOrders.isEmpty) {
+      return const CustomerStats(
+        uniqueCustomers: 0,
+        newCustomers: 0,
+        returningCustomers: 0,
+        avgItemsPerOrder: 0,
+        topCustomers: [],
+      );
+    }
+
+    final firstOrderAt = <String, DateTime>{};
+    for (final o in allDelivered) {
+      final id = o.customerId;
+      if (id == null || id.isEmpty) continue;
+      final existing = firstOrderAt[id];
+      if (existing == null || o.placedAt.isBefore(existing)) {
+        firstOrderAt[id] = o.placedAt;
+      }
+    }
+
+    // Orders with no resolvable customerId (shouldn't normally happen) are
+    // excluded from the per-customer breakdown but still count in
+    // avgItemsPerOrder below, since that's a per-order metric, not per-customer.
+    final byCustomer = <String, List<VendorOrder>>{};
+    for (final o in windowOrders) {
+      final id = o.customerId;
+      if (id == null || id.isEmpty) continue;
+      byCustomer.putIfAbsent(id, () => []).add(o);
+    }
+
+    var newCustomers = 0;
+    var returningCustomers = 0;
+    for (final id in byCustomer.keys) {
+      final first = firstOrderAt[id];
+      if (first != null && first.isBefore(windowStart)) {
+        returningCustomers++;
+      } else {
+        newCustomers++;
+      }
+    }
+
+    final topCustomers = byCustomer.entries.map((e) {
+      final orders = e.value;
+      return TopCustomerStat(
+        name: orders.first.customerName,
+        orders: orders.length,
+        spent: orders.fold(0.0, (sum, o) => sum + o.total),
+      );
+    }).toList()
+      ..sort((a, b) => b.spent.compareTo(a.spent));
+
+    final totalItems = windowOrders.fold<int>(0, (sum, o) => sum + o.itemCount);
+
+    return CustomerStats(
+      uniqueCustomers: byCustomer.length,
+      newCustomers: newCustomers,
+      returningCustomers: returningCustomers,
+      avgItemsPerOrder: windowOrders.isEmpty ? 0 : totalItems / windowOrders.length,
+      topCustomers: topCustomers.take(5).toList(),
     );
   }
 

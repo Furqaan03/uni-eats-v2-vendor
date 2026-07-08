@@ -47,6 +47,9 @@ class VendorOrder {
     this.driverIncident = false,
     this.driverIncidentReason,
     this.driverIncidentAt,
+    this.voucherCode,
+    this.acceptedAt,
+    this.customerId,
   });
 
   final String id;
@@ -92,6 +95,17 @@ class VendorOrder {
   final bool driverIncident;
   final String? driverIncidentReason;
   final DateTime? driverIncidentAt;
+  // The vendor's own promo code redeemed on this order, if any — analytics-
+  // only (voucher performance breakdown). Null for orders with no voucher or
+  // a platform/admin-funded coupon rather than a vendor-created one.
+  final String? voucherCode;
+  // When the vendor accepted this order (set the instant kitchen prep
+  // starts) — analytics-only, backs the "avg time to accept" metric.
+  final DateTime? acceptedAt;
+  // The customer's stable account id — analytics-only (unique/repeat
+  // customer counting). customerName alone isn't a reliable identity key
+  // since two different customers can share a display name.
+  final String? customerId;
 
   String get typeLabel => switch (orderType) {
         OrderType.pickup => 'Pickup',
@@ -142,6 +156,9 @@ class VendorOrder {
         customerUnreachable: customerUnreachable,
         customerUnreachableAt: customerUnreachableAt,
         driverIncident: driverIncident,
+        voucherCode: voucherCode,
+        acceptedAt: acceptedAt,
+        customerId: customerId,
         driverIncidentReason: driverIncidentReason,
         driverIncidentAt: driverIncidentAt,
       );

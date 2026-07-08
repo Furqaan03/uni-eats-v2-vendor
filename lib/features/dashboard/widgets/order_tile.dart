@@ -66,48 +66,52 @@ class _TileHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       child: Row(
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    '${order.orderNumber} · ${order.customerName}',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${order.orderNumber} · ${order.customerName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
                   ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  if (isUrgent)
-                    const Padding(
-                      padding: EdgeInsets.only(right: 4),
-                      child: Icon(Icons.warning_amber_rounded, size: 13, color: AppColors.error),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    if (isUrgent)
+                      const Padding(
+                        padding: EdgeInsets.only(right: 4),
+                        child: Icon(Icons.warning_amber_rounded, size: 13, color: AppColors.error),
+                      ),
+                    Flexible(
+                      child: Text(
+                        isUrgent
+                            ? 'Waiting $waitMinutes min'
+                            : 'Received ${waitMinutes < 1 ? 'just now' : '$waitMinutes min ago'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          color: isUrgent ? AppColors.error : Colors.grey,
+                        ),
+                      ),
                     ),
-                  Text(
-                    isUrgent
-                        ? 'Waiting $waitMinutes min'
-                        : 'Received ${waitMinutes < 1 ? 'just now' : '$waitMinutes min ago'}',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      color: isUrgent ? AppColors.error : Colors.grey,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  _TypeBadge(order: order),
-                  if (order.driverAtRestaurant && order.status != OrderStatus.onTheWay) ...[
                     const SizedBox(width: 6),
-                    const _DriverArrivedBadge(),
+                    _TypeBadge(order: order),
+                    if (order.driverAtRestaurant && order.status != OrderStatus.onTheWay) ...[
+                      const SizedBox(width: 6),
+                      const _DriverArrivedBadge(),
+                    ],
                   ],
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           if (order.status == OrderStatus.newOrder)
             _CountdownTimer(placedAt: order.placedAt),
         ],

@@ -9,6 +9,7 @@ class KpiCard extends StatelessWidget {
     required this.value,
     required this.color,
     this.onTap,
+    this.selected = false,
   });
 
   final IconData icon;
@@ -16,6 +17,7 @@ class KpiCard extends StatelessWidget {
   final String value;
   final Color color;
   final VoidCallback? onTap;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -26,42 +28,52 @@ class KpiCard extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-          borderRadius: BorderRadius.circular(16),
+          color: selected
+              ? color.withValues(alpha: 0.12)
+              : (isDark ? AppColors.darkSurface : AppColors.lightSurface),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: onTap != null
-                ? color.withValues(alpha: 0.4)
-                : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
-            width: onTap != null ? 1.5 : 1,
+            color: selected
+                ? color
+                : (onTap != null
+                    ? color.withValues(alpha: 0.4)
+                    : (isDark ? AppColors.darkBorder : AppColors.lightBorder)),
+            width: selected ? 2 : (onTap != null ? 1.5 : 1),
           ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(icon, size: 16, color: color),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 14, color: color),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  value,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    height: 1.0,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              value,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                fontSize: 17,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 6),
             Text(
               label,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

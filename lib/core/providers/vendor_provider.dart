@@ -9,36 +9,20 @@ import '../../data/models/order.dart';
 import '../../data/models/menu_item.dart';
 import '../../data/models/vendor_notification.dart';
 import '../../data/models/voucher.dart';
-import '../../data/repositories/orders_repository.dart';
-import '../../data/repositories/menu_repository.dart';
 import '../../services/firestore_order_service.dart';
 import '../../services/push/notification_service.dart';
 import '../../services/push/order_push.dart';
-import '../constants/restaurants.dart';
 
 class VendorProvider extends ChangeNotifier {
   VendorProvider() {
     _loadNotifications();
     _startOverdueWatcher();
-    if (kUseFirebase) {
-      // Real multi-vendor mode: there is no "this device's restaurant" yet —
-      // that's only known once the real vendor's session resolves and calls
-      // setRestaurant(). Subscribing here with the kVendorId placeholder
-      // used to mean every vendor's app briefly streamed/showed Tim Hortons'
-      // (r001) live orders and menu before login completed.
-      _menuItems = const [];
-    } else {
-      // Offline/no-Firebase test mode: kVendorId is the intentional "which
-      // restaurant does this physical test device represent" switch — keep
-      // using it here, since there's no auth flow to derive it from.
-      _applyDefaultsFor(_activeVendorId);
-      _menuItems = _menuRepo.getForRestaurant(_activeVendorId);
-      _orders = _ordersRepo.getAll();
-    }
+    // There is no "this device's restaurant" until the signed-in vendor's
+    // session resolves and calls setRestaurant() — identity comes from the
+    // authenticated account, never from a compile-time constant.
+    _menuItems = const [];
   }
 
-  final _ordersRepo = OrdersRepository();
-  final _menuRepo = MenuRepository();
   Timer? _overdueTimer;
   StreamSubscription<List<VendorOrder>>? _firestoreSub;
   StreamSubscription<List<Voucher>>? _voucherSub;
@@ -55,18 +39,19 @@ class VendorProvider extends ChangeNotifier {
   // Set by an admin via the admin dashboard — overrides the vendor's own
   // open/closed toggle and can't be reversed from this app.
   bool isAdminSuspended = false;
-  // True once the open/busy status has been confirmed from Firestore (or
-  // immediately if running without Firebase) — lets the dashboard avoid
-  // flashing the "Open" default before the real persisted value loads.
-  bool isStatusLoaded = !kUseFirebase;
-  // In Firebase mode there's no real restaurant until setRestaurant() runs
-  // after login — these placeholders are never shown for more than a frame
-  // since every screen that reads them sits behind the splash/login flow.
-  // In offline test mode, kVendorId/kVendorName ARE the real values (this
-  // device's single hardcoded test restaurant), so use them directly.
-  String restaurantName = kUseFirebase ? '' : kVendorName;
-  String restaurantLocation = kUseFirebase ? '' : kVendorLocation;
-  String _activeVendorId = kUseFirebase ? '' : kVendorId;
+  // True once the open/busy status has been confirmed from Firestore — lets
+  // the dashboard avoid flashing the "Open" default before the real
+  // persisted value loads.
+  bool isStatusLoaded = false;
+  // There's no real restaurant until setRestaurant() runs after login —
+  // these placeholders are never shown for more than a frame since every
+  // screen that reads them sits behind the splash/login flow.
+  String restaurantName = '';
+  String restaurantLocation = '';
+  String _activeVendorId = '';
+
+  /// The restaurant this signed-in vendor operates (doc id in /restaurants).
+  String get restaurantId => _activeVendorId;
 
   // Catalog profile fields the customer app needs to render this restaurant
   // (category, delivery estimate, min order, delivery/pickup support).
@@ -84,16 +69,10 @@ class VendorProvider extends ChangeNotifier {
   // {day3Letter: {isOpen, openMinutes, closeMinutes}} — null until either
   // Firestore has loaded or the vendor has saved hours at least once.
   Map<String, dynamic>? openingHours;
-
-  void _applyDefaultsFor(String restaurantId) {
-    final d = kCampusRestaurantDefaults[restaurantId];
-    category = d?.category ?? '';
-    description = d?.description ?? '';
-    deliveryTimeMin = d?.deliveryTimeMin ?? 10;
-    minOrder = d?.minOrder ?? 0;
-    offersDelivery = d?.offersDelivery ?? true;
-    offersPickup = d?.offersPickup ?? true;
-  }
+  // Restaurant-level rating aggregate (prod `vendors/{id}.reviewSum` /
+  // `reviewCount`) — real customer ratings, powers the Analytics rating tile.
+  double avgRating = 0;
+  int ratingCount = 0;
 
   /// Called after login to switch to the authenticated vendor's restaurant.
   void setRestaurant({
@@ -104,8 +83,7 @@ class VendorProvider extends ChangeNotifier {
     restaurantName = name;
     restaurantLocation = location;
     _activeVendorId = id;
-    _applyDefaultsFor(id);
-    _menuItems = _menuRepo.getForRestaurant(id);
+    _menuItems = const [];
     _firestoreSub?.cancel();
     _voucherSub?.cancel();
     _nameChangeSub?.cancel();
@@ -193,6 +171,10 @@ class VendorProvider extends ChangeNotifier {
           openingHours = Map<String, dynamic>.from(info['openingHours'] as Map);
         }
         isAdminSuspended = info['adminSuspended'] as bool? ?? false;
+        final reviewCount = (info['reviewCount'] as num?)?.toDouble() ?? 0;
+        final reviewSum = (info['reviewSum'] as num?)?.toDouble() ?? 0;
+        ratingCount = reviewCount.round();
+        avgRating = reviewCount > 0 ? reviewSum / reviewCount : 0;
       }
       isStatusLoaded = true;
       notifyListeners();
@@ -218,12 +200,6 @@ class VendorProvider extends ChangeNotifier {
   Future<void> _loadPersistedMenu(String restaurantId) async {
     try {
       final docs = await FirestoreOrderService.instance.fetchMenuItems(restaurantId);
-      if (docs.isEmpty) {
-        for (final item in _menuItems) {
-          await FirestoreOrderService.instance.upsertMenuItem(restaurantId, item.toMap());
-        }
-        return;
-      }
       if (restaurantId != _activeVendorId) return; // vendor switched again mid-fetch
       _menuItems = docs.map((d) => MenuItem.fromMap(d)).toList()
         // Honour the vendor's saved display order; stable sort keeps fetch
@@ -501,8 +477,8 @@ class VendorProvider extends ChangeNotifier {
           orderId: order.id,
           title: 'Order confirmed ✅',
           body: order.isDelivery
-              ? '$kVendorName accepted your order — finding you a driver.'
-              : '$kVendorName accepted your order — preparing it now.',
+              ? '$restaurantName accepted your order — finding you a driver.'
+              : '$restaurantName accepted your order — preparing it now.',
         ).catchError((e) => debugPrint('[push] notifyCustomer (accept) failed: $e'));
       }
 
@@ -512,7 +488,7 @@ class VendorProvider extends ChangeNotifier {
         OrderPush.notifyDriversNewDelivery(
           orderId: order.id,
           orderNumber: order.orderNumber,
-          restaurantName: kVendorName,
+          restaurantName: restaurantName,
         ).catchError((e) => debugPrint('[push] notifyDrivers failed: $e'));
       }
 
@@ -521,7 +497,7 @@ class VendorProvider extends ChangeNotifier {
         OrderPush.notifyCustomer(
           orderId: order.id,
           title: 'Your order is ready 🛍️',
-          body: '${order.orderNumber} is ready for pickup at $kVendorName.',
+          body: '${order.orderNumber} is ready for pickup at $restaurantName.',
         ).catchError((e) => debugPrint('[push] notifyCustomer (ready) failed: $e'));
       }
 
@@ -1064,13 +1040,11 @@ class VendorProvider extends ChangeNotifier {
     super.dispose();
   }
 
-  // Pickup orders never need a driver, so they skip straight to preparing.
-  // Delivery orders wait for a driver to commit before the kitchen starts —
-  // that transition is driven by the driver app accepting, not this method.
+  // Prod backend semantics: accepting an order starts the kitchen for both
+  // pickup and delivery (`order_accepted`); drivers claim delivery orders
+  // once they're marked ready. There is no separate awaiting-driver state.
   OrderStatus _nextStatus(OrderStatus current, OrderType type) => switch (current) {
-        OrderStatus.newOrder => (type == OrderType.delivery || type == OrderType.scheduledDelivery)
-            ? OrderStatus.awaitingDriver
-            : OrderStatus.preparing,
+        OrderStatus.newOrder => OrderStatus.preparing,
         OrderStatus.preparing => OrderStatus.ready,
         OrderStatus.ready => OrderStatus.delivered,
         _ => current,
